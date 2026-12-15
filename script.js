@@ -762,6 +762,8 @@ const gunMetalMat = new THREE.MeshStandardMaterial({ color: 0x949ea8, metalness:
 const gunRibMat = new THREE.MeshStandardMaterial({ color: 0x23272d, metalness: 0.85, roughness: 0.35 });
 const capMat = new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.6, roughness: 0.55 });
 
+const CARRIER_SCALE = 1.4; // 40% más grandes
+
 function createTripleCannonTurret(scale = 1) {
     const turretBase = new THREE.Group();
 
@@ -945,6 +947,42 @@ function checkCarrierCollisionAt(carrier, testPosition) {
     return false;
 }
 
+// Marcador de destino (tecla U)
+let destinationMarker = null;
+let destinationPoint = null;
+
+function setDestinationPoint(point) {
+    destinationPoint = point.clone();
+    if (!destinationMarker) {
+        const ringGeo = new THREE.RingGeometry(18, 22, 32);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0xff9900, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+        destinationMarker = new THREE.Mesh(ringGeo, ringMat);
+        destinationMarker.rotation.x = -Math.PI / 2;
+        destinationMarker.position.y = WATER_LEVEL + 5;
+
+        const beamGeo = new THREE.CylinderGeometry(1.5, 1.5, 200, 8, 1, true);
+        const beamMat = new THREE.MeshBasicMaterial({ color: 0xffaa00, transparent: true, opacity: 0.35, side: THREE.DoubleSide });
+        const beam = new THREE.Mesh(beamGeo, beamMat);
+        beam.position.y = 100;
+        destinationMarker.add(beam);
+
+        earthGameGroup.add(destinationMarker);
+    }
+    destinationMarker.position.set(point.x, WATER_LEVEL + 5, point.z);
+    destinationMarker.visible = true;
+
+    showReinforcementMessage('PUNTO DE DESTINO MARCADO [U]');
+}
+
+function markDestinationFromCamera() {
+    if (gameState !== 'PLAYING') return;
+    camera.updateMatrixWorld(true);
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+    const target = camera.position.clone().addScaledVector(forward, 600);
+    target.y = WATER_LEVEL;
+    setDestinationPoint(target);
+}
+
 function createAlliedCarrier(x, z, headingY = 0) {
     const carrier = new THREE.Group();
     carrier.rotation.order = 'YXZ';
@@ -993,6 +1031,8 @@ function createAlliedCarrier(x, z, headingY = 0) {
     turretSideRight.position.set(9.5, 9.75, 0);
     carrier.add(turretSideRight);
 
+    carrier.scale.setScalar(CARRIER_SCALE);
+
     carrier.position.set(x, WATER_LEVEL, z);
     carrier.rotation.y = headingY;
     carrier.userData = {
@@ -1004,8 +1044,9 @@ function createAlliedCarrier(x, z, headingY = 0) {
         sinking: false,
         sinkTimer: 0,
         turretCooldown: 0,
+        missileCooldown: 0,
         isAlly: true,
-        halfExtents: new THREE.Vector3(19, 11, 66)
+        halfExtents: new THREE.Vector3(19 * CARRIER_SCALE, 11 * CARRIER_SCALE, 66 * CARRIER_SCALE)
     };
 
     carrier.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -1036,11 +1077,10 @@ let enemyCarrierSpawnTimer = 0;
 let allyCarrierSpawnTimer = 0;
 let enemyJetEmergencyTimer = 0;
 
-// ===== SISTEMA DE REFUERZOS LIMITADOS =====
-// 20 aviones por llamada, 10 llamadas máximas, 60s de cooldown (1 min)
-const MAX_REINFORCEMENT_CALLS = 10;
-const REINFORCEMENT_COOLDOWN_MS = 60000; // 1 minuto
-const REINFORCEMENTS_PER_CALL = 20;
+// ===== SISTEMA DE REFUERZOS: 50 aviones, 5 llamadas, 1 min cooldown =====
+const MAX_REINFORCEMENT_CALLS = 5;
+const REINFORCEMENT_COOLDOWN_MS = 60000;
+const REINFORCEMENTS_PER_CALL = 50;
 let reinforcementCallsLeft = MAX_REINFORCEMENT_CALLS;
 let reinforcementCooldownStart = 0;
 
@@ -1055,7 +1095,7 @@ function updateCarrierTagUI() {
         } else if (carrierStation === 'missile') {
             carrierStatusTag.textContent = 'MISIL PESADO [RMB DISPARAR] // [1 TORRETAS] // [0 CUBIERTA] // [BACKSPACE AVIÓN]';
         } else if (carrierControlMode) {
-            carrierStatusTag.textContent = 'CUBIERTA [WASD] // [1 TORRETAS] [2 MISIL] // [BACKSPACE AVIÓN]';
+            carrierStatusTag.textContent = 'CUBIERTA [WASD] // [1 TORRETAS] [2 MISIL] // [U DESTINO] // [BACKSPACE AVIÓN]';
         } else {
             carrierStatusTag.textContent = 'EN PISTA // [W] AVANZAR Y DESPEGAR';
         }
@@ -1067,7 +1107,7 @@ function updateCarrierTagUI() {
 function createCarrierShip(x, z, headingY) {
     let attempt = 0;
     while (attempt < 10) {
-        const he = new THREE.Vector3(18, 11, 60);
+        const he = new THREE.Vector3(18 * CARRIER_SCALE, 11 * CARRIER_SCALE, 60 * CARRIER_SCALE);
         const corners = [
             new THREE.Vector3(x - he.x, 0, z - he.z),
             new THREE.Vector3(x + he.x, 0, z - he.z),
@@ -1131,6 +1171,8 @@ function createCarrierShip(x, z, headingY) {
     turretER.position.set(9, 9.75, 0);
     carrier.add(turretER);
 
+    carrier.scale.setScalar(CARRIER_SCALE);
+
     carrier.position.set(x, WATER_LEVEL, z);
     carrier.rotation.y = headingY;
 
@@ -1147,7 +1189,7 @@ function createCarrierShip(x, z, headingY) {
         activeWaveJets: [],
         turretCooldown: 0,
         isAlly: false,
-        halfExtents: new THREE.Vector3(18, 11, 60)
+        halfExtents: new THREE.Vector3(18 * CARRIER_SCALE, 11 * CARRIER_SCALE, 60 * CARRIER_SCALE)
     };
 
     carrier.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -1192,7 +1234,7 @@ function launchJetFromCarrier(carrier, slotIndex) {
     carrier.userData.activeWaveJets.push(jet);
 }
 
-// ===== LLAMADA DE REFUERZOS: 20 AVIONES, 10 LLAMADAS, 1 MIN COOLDOWN =====
+// ===== LLAMADA DE REFUERZOS: 50 AVIONES, 5 LLAMADAS, 1 MIN COOLDOWN =====
 function callAllyReinforcements() {
     if (gameState !== 'PLAYING') return;
 
@@ -1229,7 +1271,7 @@ function callAllyReinforcements() {
         fireTail.visible = false;
         wingman.add(fireTail);
 
-        // Formación en 4 filas de 5 aviones
+        // Formación en 10 filas de 5 aviones
         const row = Math.floor(i / 5);
         const col = i % 5;
         wingman.position.copy(spawnOrigin).add(new THREE.Vector3(
@@ -1241,7 +1283,7 @@ function callAllyReinforcements() {
         wingman.userData = {
             hp: 4,
             speed: 1.15,
-            fireCooldown: 30 + i * 4,
+            fireCooldown: 30 + i * 2,
             falling: false,
             fallVy: 0,
             landing: false,
@@ -1262,7 +1304,7 @@ function callAllyReinforcements() {
     }
 
     const remainingCalls = reinforcementCallsLeft;
-    showReinforcementMessage(`+20 REFUERZOS (${remainingCalls}/10)`);
+    showReinforcementMessage(`+50 REFUERZOS (${remainingCalls}/5)`);
 }
 
 let reinforcementMsgTimeout = null;
@@ -1425,14 +1467,9 @@ function fireTurretBurst(carrier, turret, targetPos, countPlayerKill = false) {
     });
 }
 
-function fireFrontCarrierMissile() {
-    if (gameState !== 'PLAYING' || !activeCarrier || carrierStation !== 'missile') return;
-    const now = performance.now();
-    if (now - lastMissileTime < 550) return;
-    lastMissileTime = now;
-
-    const launcher = activeCarrier.userData.frontLauncher;
-    activeCarrier.updateMatrixWorld(true);
+function fireCarrierMissile(carrier, targetPos) {
+    const launcher = carrier.userData.frontLauncher;
+    carrier.updateMatrixWorld(true);
     launcher.userData.tip.updateMatrixWorld(true);
     const startPos = new THREE.Vector3();
     launcher.userData.tip.getWorldPosition(startPos);
@@ -1449,15 +1486,29 @@ function fireFrontCarrierMissile() {
     missile.add(body, nose, exhaust);
     missile.position.copy(startPos);
 
-    camera.updateMatrixWorld(true);
-    const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
-    const aimPoint = camera.position.clone().addScaledVector(camForward, 420);
-    const dir = new THREE.Vector3().subVectors(aimPoint, startPos).normalize();
+    const dir = new THREE.Vector3().subVectors(targetPos, startPos).normalize();
     missile.lookAt(startPos.clone().add(dir));
-    missile.userData = { velocity: dir.multiplyScalar(7.4), life: 220, fromFrontLauncher: true };
+    missile.userData = {
+        velocity: dir.multiplyScalar(7.4),
+        life: 220,
+        fromFrontLauncher: carrier.userData.isAlly,
+        fromCarrier: carrier
+    };
 
     earthGameGroup.add(missile);
     heavyMissiles.push(missile);
+}
+
+function fireFrontCarrierMissile() {
+    if (gameState !== 'PLAYING' || !activeCarrier || carrierStation !== 'missile') return;
+    const now = performance.now();
+    if (now - lastMissileTime < 550) return;
+    lastMissileTime = now;
+
+    camera.updateMatrixWorld(true);
+    const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+    const aimPoint = camera.position.clone().addScaledVector(camForward, 420);
+    fireCarrierMissile(activeCarrier, aimPoint);
 }
 
 function fireHeavyMissileFromPlayer() {
@@ -1753,6 +1804,22 @@ function drawRadarOnContext(ctx, w, h, maxRange) {
             ctx.fill();
         }
     });
+
+    if (destinationPoint) {
+        const dx = destinationPoint.x - playerShip.position.x;
+        const dz = destinationPoint.z - playerShip.position.z;
+        if (Math.hypot(dx, dz) < maxRange) {
+            const relX = dx * Math.cos(yawAngle) - dz * Math.sin(yawAngle);
+            const relZ = dx * Math.sin(yawAngle) + dz * Math.cos(yawAngle);
+            const rx = cx - (relX / maxRange) * scaleRadius;
+            const ry = cy - (relZ / maxRange) * scaleRadius;
+            ctx.strokeStyle = '#ff9900';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(rx, ry, 4, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+    }
 }
 
 function updateRadar() {
@@ -1885,6 +1952,7 @@ window.addEventListener('keydown', (e) => {
         if (e.code === 'KeyC' && !carrierControlMode) switchCamera();
         if (e.code === 'Enter') { e.preventDefault(); callAllyReinforcements(); }
         if (e.code === 'Space') { e.preventDefault(); orderAlliesToLandOnCarriers(); }
+        if (e.code === 'KeyU') { e.preventDefault(); markDestinationFromCamera(); }
 
         if (isRestingOnCarrier && carrierControlMode) {
             if (e.code === 'Digit1') {
@@ -1936,7 +2004,7 @@ function respawnOnAnotherCarrier() {
     const nextCarrier = candidates[Math.floor(Math.random() * candidates.length)];
     activeCarrier = nextCarrier;
 
-    const launchPos = new THREE.Vector3(0, 12.2, 28).applyMatrix4(nextCarrier.matrixWorld);
+    const launchPos = new THREE.Vector3(0, 12.2 * CARRIER_SCALE, 28 * CARRIER_SCALE).applyMatrix4(nextCarrier.matrixWorld);
     playerShip.position.copy(launchPos);
     yaw = nextCarrier.rotation.y;
     pitch = 0.04;
@@ -2065,10 +2133,10 @@ function animate(now) {
             );
         }
 
-        // ===== SPAWN INFINITO DE PORTAVIONES ALIADOS =====
+        // ===== SPAWN INFINITO DE PORTAVIONES ALIADOS (mitad de cantidad, más seguido) =====
         const activeAllyCarriers = alliedCarriers.filter(c => !c.userData.sinking).length;
         allyCarrierSpawnTimer++;
-        if (activeAllyCarriers < 4 && allyCarrierSpawnTimer > 400) {
+        if (activeAllyCarriers < 5 && allyCarrierSpawnTimer > 150) {
             allyCarrierSpawnTimer = 0;
             createAlliedCarrier(
                 playerShip.position.x + (Math.random() - 0.5) * 1600,
@@ -2094,8 +2162,8 @@ function animate(now) {
             for (const ac of alliedCarriers) {
                 if (ac.userData.sinking) continue;
                 const localPos = playerShip.position.clone().applyMatrix4(ac.matrixWorld.clone().invert());
-                const deckTopY = 9.8;
-                if (Math.abs(localPos.x) < 19 && Math.abs(localPos.z) < 66 &&
+                const deckTopY = 9.8 * CARRIER_SCALE;
+                if (Math.abs(localPos.x) < 19 * CARRIER_SCALE && Math.abs(localPos.z) < 66 * CARRIER_SCALE &&
                     localPos.y >= deckTopY - 2 && localPos.y <= deckTopY + 12) {
                     landedCarrier = ac;
                     break;
@@ -2129,10 +2197,10 @@ function animate(now) {
                 respawnOnAnotherCarrier();
             } else if (carrierControlMode) {
                 let carrierSpeed = 0;
-                if (keys['KeyW']) carrierSpeed = 1.45;
-                if (keys['KeyS']) carrierSpeed = -0.95;
-                if (keys['KeyA']) landedCarrier.rotation.y += 0.018;
-                if (keys['KeyD']) landedCarrier.rotation.y -= 0.018;
+                if (keys['KeyW']) carrierSpeed = 2.9;   // 2x velocidad
+                if (keys['KeyS']) carrierSpeed = -1.9;  // 2x velocidad
+                if (keys['KeyA']) landedCarrier.rotation.y += 0.036; // 2x velocidad
+                if (keys['KeyD']) landedCarrier.rotation.y -= 0.036;
 
                 if (carrierSpeed !== 0) {
                     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(landedCarrier.quaternion).normalize();
@@ -2144,7 +2212,7 @@ function animate(now) {
                     }
                 }
 
-                const deckWorldPos = new THREE.Vector3(0, 11.4, 22).applyMatrix4(landedCarrier.matrixWorld);
+                const deckWorldPos = new THREE.Vector3(0, 11.4 * CARRIER_SCALE, 22 * CARRIER_SCALE).applyMatrix4(landedCarrier.matrixWorld);
                 playerShip.position.copy(deckWorldPos);
                 yaw = landedCarrier.rotation.y;
                 pitch = 0;
@@ -2188,7 +2256,7 @@ function animate(now) {
                 if (keys['KeyA']) yaw += 0.012;
                 if (keys['KeyD']) yaw -= 0.012;
 
-                const deckY = landedCarrier.position.y + 11.4;
+                const deckY = landedCarrier.position.y + 11.4 * CARRIER_SCALE;
                 playerShip.position.y = deckY;
                 pitch = 0.02;
                 roll = 0;
@@ -2198,7 +2266,7 @@ function animate(now) {
                 playerShip.position.addScaledVector(forward, shipSpeed);
 
                 const localCheck = playerShip.position.clone().applyMatrix4(landedCarrier.matrixWorld.clone().invert());
-                if (Math.abs(localCheck.x) > 21 || Math.abs(localCheck.z) > 70) {
+                if (Math.abs(localCheck.x) > 21 * CARRIER_SCALE || Math.abs(localCheck.z) > 70 * CARRIER_SCALE) {
                     isRestingOnCarrier = false;
                     carrierControlMode = false;
                     carrierStation = 'none';
@@ -2294,7 +2362,7 @@ function animate(now) {
                     camera.quaternion.slerp(lookQuat, 0.35);
                 }
             } else {
-                const bowPos = new THREE.Vector3(0, 20, -85).applyMatrix4(activeCarrier.matrixWorld);
+                const bowPos = new THREE.Vector3(0, 20, -85 * CARRIER_SCALE).applyMatrix4(activeCarrier.matrixWorld);
                 camera.position.lerp(bowPos, 0.25);
                 camera.quaternion.slerp(lookQuat, 0.25);
             }
@@ -2332,10 +2400,11 @@ function animate(now) {
                 continue;
             }
 
+            // Velocidad 2x (1.04 en lugar de 0.52)
             const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(carrier.quaternion).normalize();
-            const testPos = carrier.position.clone().addScaledVector(forward, 0.52);
+            const testPos = carrier.position.clone().addScaledVector(forward, 1.04);
             if (!checkCarrierCollisionAt(carrier, testPos)) {
-                carrier.translateZ(-0.52);
+                carrier.translateZ(-1.04);
             }
 
             carrier.userData.activeWaveJets = carrier.userData.activeWaveJets.filter(j => enemies.includes(j) && !j.userData.falling);
@@ -2419,24 +2488,80 @@ function animate(now) {
                 continue;
             }
 
+            // === MOVIMIENTO HACIA EL PUNTO U (si existe y no es el controlado) ===
+            if (destinationPoint && !(ac === activeCarrier && carrierControlMode)) {
+                const toDest = new THREE.Vector3().subVectors(destinationPoint, ac.position);
+                toDest.y = 0;
+                const distDest = toDest.length();
+                if (distDest > 60) {
+                    toDest.normalize();
+                    const targetYaw = Math.atan2(toDest.x, toDest.z);
+                    // Rotar suavemente hacia el destino
+                    let deltaYaw = targetYaw - ac.rotation.y;
+                    while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+                    while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+                    ac.rotation.y += THREE.MathUtils.clamp(deltaYaw, -0.02, 0.02);
+                    // Avanzar hacia adelante (2x velocidad)
+                    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ac.quaternion).normalize();
+                    const testPos = ac.position.clone().addScaledVector(forward, 1.04);
+                    if (!checkCarrierCollisionAt(ac, testPos)) {
+                        ac.translateZ(-1.04);
+                    }
+                }
+            } else if (ac !== activeCarrier || !carrierControlMode) {
+                // Sin destino: comportamiento normal (avanzar 2x)
+                const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(ac.quaternion).normalize();
+                const testPos = ac.position.clone().addScaledVector(forward, 1.04);
+                if (!checkCarrierCollisionAt(ac, testPos)) {
+                    ac.translateZ(-1.04);
+                }
+            }
+
             if (ac === activeCarrier && carrierControlMode) continue;
 
+            // === TORRETAS: balas a jets cercanos ===
             ac.userData.turretCooldown = (ac.userData.turretCooldown || 0) - 1;
-            if (ac.userData.turretCooldown > 0) continue;
-
-            let nearest = null;
-            let bestD = 450;
-            for (const e of enemies) {
-                if (e.userData.falling) continue;
-                const d = ac.position.distanceTo(e.position);
-                if (d < bestD) { bestD = d; nearest = e; }
+            if (ac.userData.turretCooldown <= 0) {
+                let nearestEnemy = null;
+                let bestD = 450;
+                for (const e of enemies) {
+                    if (e.userData.falling) continue;
+                    const d = ac.position.distanceTo(e.position);
+                    if (d < bestD) { bestD = d; nearestEnemy = e; }
+                }
+                if (nearestEnemy) {
+                    ac.userData.turrets.forEach(t => {
+                        aimTurretAt(t, nearestEnemy.position, ac);
+                        fireTurretBurst(ac, t, nearestEnemy.position, false);
+                    });
+                    ac.userData.turretCooldown = 70 + Math.random() * 30;
+                }
             }
-            if (nearest) {
-                ac.userData.turrets.forEach(t => {
-                    aimTurretAt(t, nearest.position, ac);
-                    fireTurretBurst(ac, t, nearest.position, false);
-                });
-                ac.userData.turretCooldown = 70 + Math.random() * 30;
+
+            // === MISILES: a portaaviones enemigos o jets cercanos ===
+            ac.userData.missileCooldown = (ac.userData.missileCooldown || 0) - 1;
+            if (ac.userData.missileCooldown <= 0) {
+                let missileTarget = null;
+                let bestMissileD = 700;
+                // Priorizar portaaviones enemigos
+                for (const c of carriers) {
+                    if (c.userData.sinking) continue;
+                    const d = ac.position.distanceTo(c.position);
+                    if (d < bestMissileD) { bestMissileD = d; missileTarget = c; }
+                }
+                // Si no hay portaaviones, atacar jets
+                if (!missileTarget) {
+                    for (const e of enemies) {
+                        if (e.userData.falling) continue;
+                        const d = ac.position.distanceTo(e.position);
+                        if (d < bestMissileD) { bestMissileD = d; missileTarget = e; }
+                    }
+                }
+                if (missileTarget) {
+                    const targetPos = missileTarget.position.clone().add(new THREE.Vector3(0, 10, 0));
+                    fireCarrierMissile(ac, targetPos);
+                    ac.userData.missileCooldown = 480 + Math.random() * 240;
+                }
             }
         }
 
@@ -2464,7 +2589,7 @@ function animate(now) {
                     ally.userData.landing = false;
                     continue;
                 }
-                const padOffset = new THREE.Vector3((aIdx - 1) * 8, 11.4, (aIdx - 1) * 14);
+                const padOffset = new THREE.Vector3((aIdx - 1) * 8, 11.4 * CARRIER_SCALE, (aIdx - 1) * 14);
                 const padWorld = padOffset.applyMatrix4(targetCarrier.matrixWorld);
                 const toPad = new THREE.Vector3().subVectors(padWorld, ally.position);
                 const distPad = toPad.length();
@@ -2592,7 +2717,7 @@ function animate(now) {
             }
         }
 
-        // --- MISILES DEL JUGADOR ---
+        // --- MISILES DEL JUGADOR Y ALIADOS ---
         for (let i = heavyMissiles.length - 1; i >= 0; i--) {
             const m = heavyMissiles[i];
             m.position.add(m.userData.velocity);
@@ -2609,7 +2734,7 @@ function animate(now) {
                         triggerBlastRadiusAt(enemy.position, 3, 115, true);
                     } else {
                         spawnExplosion(enemy.position, 0xff4400, 1.9);
-                        startEnemyFallAnimation(enemy, true);
+                        startEnemyFallAnimation(enemy, !m.userData.fromCarrier);
                     }
                     break;
                 }
