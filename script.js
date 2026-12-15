@@ -601,7 +601,7 @@ const leftFlame = playerAirframe.flames.leftFlame;
 const rightFlame = playerAirframe.flames.rightFlame;
 
 // ==========================================
-// 4B. CABINA
+// 4B. CABINA DETALLADA (VISIÓN LIMPIA)
 // ==========================================
 const cockpitInterior = new THREE.Group();
 cockpitInterior.position.set(0, 0.48, -0.92);
@@ -610,6 +610,144 @@ playerShip.add(cockpitInterior);
 const metalFrameMat = new THREE.MeshStandardMaterial({ color: 0x464e59, metalness: 0.75, roughness: 0.35 });
 const darkPanelMat = new THREE.MeshStandardMaterial({ color: 0x1a1e24, metalness: 0.65, roughness: 0.45 });
 
+// --- Textura procedural del marco de cabina con remaches y paneles ---
+function createCabinFrameTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#3a4048';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Paneles
+    ctx.strokeStyle = '#22262c';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+        ctx.strokeRect(20 + i * 120, 30, 100, 200);
+        ctx.strokeRect(20 + i * 120, 260, 100, 220);
+    }
+
+    // Remaches
+    ctx.fillStyle = '#1a1d22';
+    for (let x = 30; x < 512; x += 45) {
+        for (let y = 20; y < 512; y += 45) {
+            ctx.beginPath();
+            ctx.arc(x, y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // Líneas de unión
+    ctx.strokeStyle = '#5a626c';
+    ctx.lineWidth = 1;
+    for (let y = 0; y < 512; y += 80) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(512, y);
+        ctx.stroke();
+    }
+
+    // Desgaste sutil
+    for (let i = 0; i < 100; i++) {
+        ctx.fillStyle = `rgba(0,0,0,${0.05 + Math.random() * 0.1})`;
+        ctx.beginPath();
+        ctx.arc(Math.random() * 512, Math.random() * 512, Math.random() * 8, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    return new THREE.CanvasTexture(c);
+}
+
+const cabinFrameTex = createCabinFrameTexture();
+const cabinFrameMat = new THREE.MeshStandardMaterial({ map: cabinFrameTex, metalness: 0.7, roughness: 0.4 });
+
+// --- Marco superior (arco) con textura de remaches ---
+const topArch = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.035, 10, 32, Math.PI * 0.85),
+    cabinFrameMat
+);
+topArch.rotation.z = Math.PI * 0.075;
+topArch.position.set(0, -0.02, -0.18);
+cockpitInterior.add(topArch);
+
+// --- Marco frontal (lateral) para dar sensación de cabina ---
+const frontFrameMat = cabinFrameMat;
+const leftFrontFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.05), frontFrameMat);
+leftFrontFrame.position.set(-0.62, -0.05, -0.55);
+leftFrontFrame.rotation.z = 0.15;
+cockpitInterior.add(leftFrontFrame);
+
+const rightFrontFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.05), frontFrameMat);
+rightFrontFrame.position.set(0.62, -0.05, -0.55);
+rightFrontFrame.rotation.z = -0.15;
+cockpitInterior.add(rightFrontFrame);
+
+// --- Cables colgando del techo (4 cables curvos) ---
+function createCable(start, end, sag) {
+    const mid = start.clone().add(end).multiplyScalar(0.5);
+    mid.y -= sag;
+    const curve = new THREE.CatmullRomCurve3([start, mid, end]);
+    const geo = new THREE.TubeGeometry(curve, 20, 0.012, 6, false);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x15181c, metalness: 0.5, roughness: 0.7 });
+    return new THREE.Mesh(geo, mat);
+}
+
+const cable1 = createCable(new THREE.Vector3(-0.5, 0.35, -0.3), new THREE.Vector3(-0.3, 0.1, -0.6), 0.15);
+const cable2 = createCable(new THREE.Vector3(0.5, 0.35, -0.3), new THREE.Vector3(0.3, 0.1, -0.6), 0.15);
+const cable3 = createCable(new THREE.Vector3(-0.35, 0.35, -0.5), new THREE.Vector3(-0.15, 0.15, -0.75), 0.12);
+const cable4 = createCable(new THREE.Vector3(0.35, 0.35, -0.5), new THREE.Vector3(0.15, 0.15, -0.75), 0.12);
+cockpitInterior.add(cable1, cable2, cable3, cable4);
+
+// --- HUD glass (cristal sutil) ---
+const hudGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.25, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.05, side: THREE.DoubleSide })
+);
+hudGlass.position.set(0, 0.04, -0.44);
+cockpitInterior.add(hudGlass);
+
+const hudStrutGeo = new THREE.BoxGeometry(0.013, 0.15, 0.03);
+const hudStrutL = new THREE.Mesh(hudStrutGeo, metalFrameMat);
+hudStrutL.position.set(-0.13, 0.03, -0.43);
+hudStrutL.rotation.z = -0.14;
+cockpitInterior.add(hudStrutL);
+
+const hudStrutR = hudStrutL.clone();
+hudStrutR.position.x = 0.13;
+hudStrutR.rotation.z = 0.14;
+cockpitInterior.add(hudStrutR);
+
+// --- Panel principal con textura y botones ---
+const mainDash = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.26, 0.16), darkPanelMat);
+mainDash.position.set(0, -0.17, -0.45);
+mainDash.rotation.x = -0.20;
+cockpitInterior.add(mainDash);
+
+// Botones iluminados en el panel
+const btnGeo = new THREE.BoxGeometry(0.025, 0.012, 0.02);
+const btnRedMat = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
+const btnGreenMat = new THREE.MeshBasicMaterial({ color: 0x00ff88 });
+const btnAmberMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 });
+
+for (let i = 0; i < 6; i++) {
+    const btn = new THREE.Mesh(btnGeo, i % 3 === 0 ? btnRedMat : (i % 3 === 1 ? btnGreenMat : btnAmberMat));
+    btn.position.set(-0.22 + i * 0.088, -0.07, -0.37);
+    btn.rotation.x = -0.20;
+    cockpitInterior.add(btn);
+}
+
+// Palancas en el panel
+const leverBaseGeo = new THREE.CylinderGeometry(0.008, 0.012, 0.05, 8);
+const leverBaseL = new THREE.Mesh(leverBaseGeo, metalFrameMat);
+leverBaseL.position.set(-0.25, -0.08, -0.40);
+leverBaseL.rotation.x = -0.20;
+cockpitInterior.add(leverBaseL);
+
+const leverBaseR = new THREE.Mesh(leverBaseGeo, metalFrameMat);
+leverBaseR.position.set(0.25, -0.08, -0.40);
+leverBaseR.rotation.x = -0.20;
+cockpitInterior.add(leverBaseR);
+
+// --- MFD izquierdo / UFC / MFD derecho (ya existentes) ---
 function createLeftMFDTexture() {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
@@ -655,37 +793,77 @@ function createUFCTexture() {
     return new THREE.CanvasTexture(c);
 }
 
-const topArch = new THREE.Mesh(
-    new THREE.TorusGeometry(0.68, 0.02, 10, 32, Math.PI * 0.85),
-    metalFrameMat
+// --- Indicador de fuerza G dinámico ---
+const gForceCanvas = document.createElement('canvas');
+gForceCanvas.width = 128;
+gForceCanvas.height = 128;
+const gForceCtx = gForceCanvas.getContext('2d');
+const gForceTexture = new THREE.CanvasTexture(gForceCanvas);
+
+function updateGForceTexture(gValue) {
+    const ctx = gForceCtx;
+    ctx.fillStyle = '#0a1a0a';
+    ctx.fillRect(0, 0, 128, 128);
+
+    ctx.strokeStyle = '#1b4f72';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(8, 8, 112, 112);
+
+    // Barra vertical
+    const barHeight = 60;
+    const barY = 108;
+    const barX = 20;
+    const barWidth = 12;
+    ctx.fillStyle = '#0f2a1a';
+    ctx.fillRect(barX, barY - barHeight, barWidth, barHeight);
+
+    const fillAmount = Math.min(1, Math.max(0, (gValue + 2) / 8)); // rango -2 a 6 G
+    const fillHeight = fillAmount * barHeight;
+    ctx.fillStyle = gValue > 4 ? '#ff3b3b' : (gValue > 2 ? '#ffaa00' : '#00ff88');
+    ctx.fillRect(barX, barY - fillHeight, barWidth, fillHeight);
+
+    // Texto
+    ctx.fillStyle = '#00ff88';
+    ctx.font = 'bold 18px monospace';
+    ctx.fillText('G', 44, 26);
+    ctx.font = 'bold 28px monospace';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(gValue.toFixed(1), 44, 60);
+    ctx.font = 'bold 12px monospace';
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillText('FUERZA', 44, 80);
+    ctx.fillText('G', 44, 96);
+
+    gForceTexture.needsUpdate = true;
+}
+
+// Panel de fuerza G (esquina inferior derecha, fuera del centro de visión)
+const gForcePanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.09, 0.09),
+    new THREE.MeshBasicMaterial({ map: gForceTexture, side: THREE.DoubleSide })
 );
-topArch.rotation.z = Math.PI * 0.075;
-topArch.position.set(0, -0.02, -0.18);
-cockpitInterior.add(topArch);
+gForcePanel.position.set(0.30, -0.18, -0.42);
+gForcePanel.rotation.y = -0.25;
+gForcePanel.rotation.x = -0.15;
+cockpitInterior.add(gForcePanel);
 
-const hudGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.25, 0.16),
-    new THREE.MeshBasicMaterial({ color: 0x00ff88, transparent: true, opacity: 0.08, side: THREE.DoubleSide })
+// --- Asiento visible en la parte inferior ---
+const seatBack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.22, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x2a1e16, roughness: 0.85, metalness: 0.1 })
 );
-hudGlass.position.set(0, 0.04, -0.44);
-cockpitInterior.add(hudGlass);
+seatBack.position.set(0, -0.32, -0.10);
+seatBack.rotation.x = -0.15;
+cockpitInterior.add(seatBack);
 
-const hudStrutGeo = new THREE.BoxGeometry(0.013, 0.15, 0.03);
-const hudStrutL = new THREE.Mesh(hudStrutGeo, metalFrameMat);
-hudStrutL.position.set(-0.13, 0.03, -0.43);
-hudStrutL.rotation.z = -0.14;
-cockpitInterior.add(hudStrutL);
+const seatCushion = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.06, 0.22),
+    new THREE.MeshStandardMaterial({ color: 0x2a1e16, roughness: 0.85, metalness: 0.1 })
+);
+seatCushion.position.set(0, -0.42, -0.02);
+cockpitInterior.add(seatCushion);
 
-const hudStrutR = hudStrutL.clone();
-hudStrutR.position.x = 0.13;
-hudStrutR.rotation.z = 0.14;
-cockpitInterior.add(hudStrutR);
-
-const mainDash = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.26, 0.16), darkPanelMat);
-mainDash.position.set(0, -0.17, -0.45);
-mainDash.rotation.x = -0.20;
-cockpitInterior.add(mainDash);
-
+// --- MFD izquierdo / UFC / MFD derecho ---
 const leftMFD = new THREE.Mesh(
     new THREE.PlaneGeometry(0.145, 0.135),
     new THREE.MeshBasicMaterial({ map: createLeftMFDTexture() })
@@ -964,7 +1142,6 @@ function carrierOverlapsAnother(position, halfExtents, excludeCarrier = null) {
     return false;
 }
 
-// Marcador de destino (tecla U)
 let destinationMarker = null;
 let destinationPoint = null;
 
@@ -1094,7 +1271,6 @@ function createAlliedCarrier(x, z, headingY = 0) {
     return carrier;
 }
 
-// ===== 12 PORTAVIONES ALIADOS EN FORMACIÓN =====
 const allyFormationPositions = [];
 for (let i = 0; i < 12; i++) {
     const row = Math.floor(i / 4);
@@ -1119,7 +1295,6 @@ let enemyCarrierSpawnTimer = 0;
 let allyCarrierSpawnTimer = 0;
 let enemyJetEmergencyTimer = 0;
 
-// ===== SISTEMA DE REFUERZOS: 20 por portaavión aliado activo, 10 llamadas, 1 min cooldown =====
 const MAX_REINFORCEMENT_CALLS = 10;
 const REINFORCEMENT_COOLDOWN_MS = 60000;
 const REINFORCEMENTS_PER_CARRIER = 20;
@@ -1277,7 +1452,6 @@ function launchJetFromCarrier(carrier, slotIndex) {
     carrier.userData.activeWaveJets.push(jet);
 }
 
-// ===== LLAMADA DE REFUERZOS: 20 aviones por portaavión aliado activo =====
 function callAllyReinforcements() {
     if (gameState !== 'PLAYING') return;
 
@@ -1402,7 +1576,6 @@ function orderAlliesToLandOnCarriers() {
     });
 }
 
-// ===== 15 PORTAVIONES ENEMIGOS EN FORMACIÓN =====
 const enemyFormationPositions = [];
 for (let i = 0; i < 15; i++) {
     const row = Math.floor(i / 5);
@@ -1912,6 +2085,12 @@ let pitch = 0;
 let roll = 0;
 const keys = {};
 
+// Zoom al apuntar con misil
+let targetFov = 62;
+const BASE_FOV_FIRST = 58;
+const BASE_FOV_THIRD = 62;
+const ZOOM_FOV = 38;
+
 window.addEventListener('contextmenu', (e) => {
     if (gameState === 'PLAYING') e.preventDefault();
 });
@@ -2005,10 +2184,8 @@ window.addEventListener('keydown', (e) => {
         if (e.code === 'Space') { e.preventDefault(); orderAlliesToLandOnCarriers(); }
         if (e.code === 'KeyU') { e.preventDefault(); markDestinationFromCamera(); }
 
-        // Backspace = DESPEGAR SIEMPRE que estés en cubierta
         if (e.code === 'Backspace' && isRestingOnCarrier) {
             e.preventDefault();
-            // Despegar del portaaviones
             isRestingOnCarrier = false;
             carrierControlMode = false;
             carrierStation = 'none';
@@ -2048,7 +2225,8 @@ function switchCamera() {
     camModeVal.textContent = isFirstPerson ? '1RA PERSONA' : '3RA PERSONA';
     document.body.classList.toggle('first-person', isFirstPerson);
     cockpitInterior.visible = isFirstPerson && !carrierControlMode;
-    camera.fov = isFirstPerson ? 58 : 62;
+    targetFov = isFirstPerson ? BASE_FOV_FIRST : BASE_FOV_THIRD;
+    camera.fov = targetFov;
     camera.updateProjectionMatrix();
 }
 
@@ -2059,7 +2237,6 @@ function respawnOnAnotherCarrier() {
 
     let candidates = alliedCarriers.filter(c => c !== activeCarrier && !c.userData.sinking);
     if (candidates.length === 0) {
-        // Si no hay otros portaaviones, usar el actual si no está hundido
         if (activeCarrier && !activeCarrier.userData.sinking) {
             candidates = [activeCarrier];
         } else {
@@ -2109,7 +2286,8 @@ function startEarthMission() {
         mouseX = 0; mouseY = 0;
         keyTurnSmooth = 0;
         playerShip.position.set(0, 75, 0);
-        camera.fov = isFirstPerson ? 58 : 62;
+        targetFov = isFirstPerson ? BASE_FOV_FIRST : BASE_FOV_THIRD;
+        camera.fov = targetFov;
         camera.updateProjectionMatrix();
         warpFlash.style.opacity = '0';
         gameHud.classList.remove('hidden');
@@ -2192,8 +2370,6 @@ function animate(now) {
             if (ac.userData.radarBar) ac.userData.radarBar.rotation.y += 0.06;
         });
 
-        // ===== SIN SPAWN INFINITO DE PORTAVIONES: solo oleadas =====
-        // Los portaaviones enemigos NO se regeneran. Solo se generan jets mientras existan portaaviones enemigos.
         const activeEnemyJets = enemies.filter(e => !e.userData.falling).length;
         enemyJetEmergencyTimer++;
         if (activeEnemyJets < 8 && enemyJetEmergencyTimer > 180) {
@@ -2205,7 +2381,6 @@ function animate(now) {
             }
         }
 
-        // Detección de aterrizaje
         let landedCarrier = null;
         if (justTookOffCooldown === 0) {
             for (const ac of alliedCarriers) {
@@ -2299,14 +2474,11 @@ function animate(now) {
                     }
                 }
             } else {
-                // Modo avión en cubierta: W/S suben/bajan, A/D giran, velocidad fija
                 const deckY = landedCarrier.position.y + 11.4 * CARRIER_SCALE;
                 playerShip.position.y = deckY;
                 pitch = 0.02;
                 roll = 0;
                 playerShip.rotation.set(pitch, yaw, roll);
-
-                // El avión se queda en cubierta hasta Backspace
             }
         } else {
             if (isRestingOnCarrier) {
@@ -2317,7 +2489,6 @@ function animate(now) {
                 updateCarrierTagUI();
             }
 
-            // ===== CONTROLES DEL AVIÓN: W/S SUBEN/BAJAN, A/D GIRAN, VELOCIDAD FIJA =====
             shipSpeed = FIXED_PLANE_SPEED;
 
             if (isPointerLocked) { mouseX *= 0.94; mouseY *= 0.94; }
@@ -2368,6 +2539,16 @@ function animate(now) {
         terrainTexture.offset.y = playerShip.position.z * 0.00015;
 
         if (isMouseDown && !carrierControlMode) firePlayerCannons();
+
+        // ==== ZOOM AL APUNTAR CON MISIL ====
+        const baseFov = isFirstPerson ? BASE_FOV_FIRST : BASE_FOV_THIRD;
+        const desiredFov = (isRightMouseDown && !carrierControlMode) ? ZOOM_FOV : baseFov;
+        camera.fov += (desiredFov - camera.fov) * 0.12;
+        camera.updateProjectionMatrix();
+
+        // ==== ACTUALIZAR INDICADOR DE G ====
+        const gForce = 1 + (Math.abs(pitch) * 2.5 + Math.abs(roll) * 2.0);
+        updateGForceTexture(gForce);
 
         // ==== CÁMARAS ====
         if (carrierControlMode && activeCarrier) {
@@ -2970,7 +3151,6 @@ function animate(now) {
 
         updateRadar();
 
-        // ===== VICTORIA: si no quedan portaaviones enemigos =====
         const activeEnemyCarriersNow = carriers.filter(c => !c.userData.sinking).length;
         if (activeEnemyCarriersNow === 0 && gameState === 'PLAYING') {
             gameState = 'VICTORY';
@@ -3029,7 +3209,6 @@ function showVictoryScreen() {
 }
 
 function restartWar() {
-    // Limpiar todo
     for (const ac of alliedCarriers) earthGameGroup.remove(ac);
     for (const c of carriers) earthGameGroup.remove(c);
     for (const e of enemies) earthGameGroup.remove(e);
@@ -3053,7 +3232,6 @@ function restartWar() {
     destinationMarker = null;
     destinationPoint = null;
 
-    // Reiniciar posición del jugador
     playerHP = 100;
     score = 0;
     scoreEl.textContent = '0';
@@ -3069,17 +3247,14 @@ function restartWar() {
     carrierStation = 'none';
     justTookOffCooldown = 0;
 
-    // Reiniciar refuerzos
     reinforcementCallsLeft = MAX_REINFORCEMENT_CALLS;
     reinforcementCooldownStart = 0;
 
-    // Crear de nuevo 12 portaaviones aliados
     for (let i = 0; i < 12; i++) {
         const row = Math.floor(i / 4);
         const col = i % 4;
         createAlliedCarrier((col - 1.5) * 260, 200 + row * 260, 0);
     }
-    // Crear de nuevo 15 portaaviones enemigos
     for (let i = 0; i < 15; i++) {
         const row = Math.floor(i / 5);
         const col = i % 5;
