@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>F-22 Raptor Aerial Combat</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Fase 1: Entrada desde el espacio -->
+    <div id="intro-ui">
+        <div class="hold-container">
+            <div class="alien-text">TERRA</div>
+            <div class="progress-ring">
+                <svg width="120" height="120">
+                    <circle
+                        class="progress-ring__circle"
+                        id="progress-circle"
+                        stroke="#00f3ff"
+                        stroke-width="4"
+                        fill="transparent"
+                        r="52"
+                        cx="60"
+                        cy="60"
+                    />
+                </svg>
+                <span class="hold-hint">MANTÉN</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="warp-flash"></div>
+
+    <!-- Fase 2: HUD de combate -->
+    <div id="game-hud" class="hidden">
+        <div class="hud-top">
+            <div class="hud-pill">DERRIBOS: <b id="score-val">0</b></div>
+            <div class="hud-pill">CÁMARA [C]: <b id="cam-mode-val">3RA PERSONA</b></div>
+            <div class="hp-mini">
+                <span>CASCO</span>
+                <div class="hp-bar-bg">
+                    <div id="hp-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mira central dinámica (verde normal / roja al fijar enemigo) -->
+        <div id="crosshair">
+            <div class="crosshair-ring"></div>
+            <div class="crosshair-dot"></div>
+        </div>
+
+        <div class="hud-bottom">
+            <div class="hud-pill">VEL: <b id="speed-val">0</b> KM/H</div>
+            <div class="hud-pill">ALT: <b id="alt-val">0</b> M</div>
+        </div>
+
+        <!-- Radar compacto para 3ra persona en el centro inferior -->
+        <div id="third-person-radar" class="tp-radar">
+            <canvas id="tp-radar-canvas" width="130" height="130"></canvas>
+            <div id="carrier-status-tag" class="carrier-tag hidden">PORTAAVIONES // [ENTER] REFUERZOS</div>
+        </div>
+    </div>
+
+    <!-- Canvas oculto/auxiliar utilizado para texturizar el radar del MFD en 1ra persona -->
+    <canvas id="radar-canvas" width="256" height="256" style="display: none;"></canvas>
+
+    <!-- Pantalla de fin de partida -->
+    <div id="gameover-ui" class="hidden">
+        <div class="gameover-box">
+            <h2>MISIÓN FALLIDA</h2>
+            <p>Derribos conseguidos: <b id="final-score">0</b></p>
+            <button id="restart-btn" class="restart-btn">REINTENTAR</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
